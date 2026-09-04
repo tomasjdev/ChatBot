@@ -2,18 +2,18 @@ import "dotenv/config";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express, { type Request, type Response } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI, ApiError } from "@google/genai";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const PORT = Number(process.env.PORT ?? 3000);
-const DEFAULT_MODEL = process.env.DEFAULT_MODEL ?? "claude-sonnet-5";
+const DEFAULT_MODEL = process.env.DEFAULT_MODEL ?? "gemini-2.5-flash";
 
 // Modelos que el cliente puede seleccionar desde la interfaz.
 const ALLOWED_MODELS = new Set([
-  "claude-opus-5",
-  "claude-sonnet-5",
-  "claude-haiku-4-5",
+  "gemini-2.5-pro",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
 ]);
 
 const SYSTEM_PROMPT =
@@ -22,13 +22,41 @@ const SYSTEM_PROMPT =
   "y tu tarea es generarlas directamente en la respuesta, de forma clara y completa. " +
   "Usa Markdown cuando ayude a la legibilidad (bloques de código con el lenguaje indicado, listas, etc.).";
 
-if (!process.env.ANTHROPIC_API_KEY) {
+// El SDK de Gemini a veces entrega error.message como JSON (a veces doblemente
+// anidado): { error: { message: "...", code, status } }. Esta función intenta
+// extraer solo el texto legible para mostrarlo en el chat.
+function extractGeminiErrorMessage(raw: string): string {
+  let text = raw;
+  for (let i = 0; i < 4; i++) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return text; // no es JSON: este es el mensaje legible final
+    }
+    if (parsed && typeof parsed === "object") {
+      const obj = parsed as Record<string, unknown>;
+      const inner = "error" in obj ? obj.error : obj;
+      if (inner && typeof inner === "object" && "message" in (inner as Record<string, unknown>)) {
+        const msg = (inner as Record<string, unknown>).message;
+        if (typeof msg === "string") {
+          text = msg;
+          continue;
+        }
+      }
+    }
+    return text;
+  }
+  return text;
+}
+
+if (!process.env.GEMINI_API_KEY) {
   console.warn(
-    "[aviso] ANTHROPIC_API_KEY no está definida. Copia .env.example a .env y agrega tu clave.",
+    "[aviso] GEMINI_API_KEY no está definida. Copia .env.example a .env y agrega tu clave (gratis en https://aistudio.google.com/apikey).",
   );
 }
 
-const client = new Anthropic();
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const app = express();
 
 app.use(express.json({ limit: "2mb" }));
@@ -78,28 +106,29 @@ app.post("/api/chat", async (req: Request, res: Response) => {
   };
 
   try {
-    const stream = client.messages.stream({
+    // Gemini usa el rol "model" para el asistente en vez de "assistant".
+    const contents = messages.map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    }));
+
+    const stream = await ai.models.generateContentStream({
       model: selectedModel,
-      max_tokens: 8000,
-      system: SYSTEM_PROMPT,
-      messages: messages.map((m) => ({ role: m.role, content: m.content })),
+      contents,
+      config: { systemInstruction: SYSTEM_PROMPT },
     });
 
-    stream.on("text", (delta) => {
-      send("delta", { text: delta });
-    });
-
-    const finalMessage = await stream.finalMessage();
-    send("done", {
-      stopReason: finalMessage.stop_reason,
-      usage: finalMessage.usage,
-      model: finalMessage.model,
-    });
+    let finishReason: string | undefined;
+    for await (const chunk of stream) {
+      if (chunk.text) send("delta", { text: chunk.text });
+      finishReason = chunk.candidates?.[0]?.finishReason;
+    }
+    send("done", { stopReason: finishReason, model: selectedModel });
   } catch (error) {
-    console.error("Error al llamar a la API de Claude:", error);
+    console.error("Error al llamar a la API de Gemini:", error);
     const message =
-      error instanceof Anthropic.APIError
-        ? `Error de la API (${error.status}): ${error.message}`
+      error instanceof ApiError
+        ? `Error de la API (${error.status}): ${extractGeminiErrorMessage(error.message)}`
         : "Ocurrió un error inesperado al generar la respuesta.";
     send("error", { message });
   } finally {

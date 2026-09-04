@@ -3,14 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Chatbot con interfaz de chat propia, conectado a la API de Claude, que genera lo que el usuario pida.",
+  "description": "Chatbot con interfaz de chat propia, conectado a la API gratuita de Google Gemini, que genera lo que el usuario pida.",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.71.0",
+    "@google/genai": "^2.21.0",
     "dotenv": "^17.2.3",
     "express": "^5.1.0"
   },
