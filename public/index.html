@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chatbot IA</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="app__header">
+        <h1>Chatbot IA</h1>
+        <div class="app__header-controls">
+          <label for="model-select">Modelo</label>
+          <select id="model-select">
+            <option value="claude-sonnet-5">Sonnet 5 (equilibrado)</option>
+            <option value="claude-haiku-4-5">Haiku 4.5 (rápido / económico)</option>
+            <option value="claude-opus-5">Opus 5 (máxima calidad)</option>
+          </select>
+          <button id="clear-btn" title="Borrar conversación">Nuevo chat</button>
+        </div>
+      </header>
+
+      <main id="chat" class="chat" aria-live="polite">
+        <div class="message message--assistant">
+          <div class="message__role">Asistente</div>
+          <div class="message__content">
+            ¡Hola! Decime qué querés que genere (texto, código, ideas, un script,
+            lo que sea) y lo creo acá mismo.
+          </div>
+        </div>
+      </main>
+
+      <form id="chat-form" class="composer">
+        <textarea
+          id="chat-input"
+          class="composer__input"
+          placeholder="Escribí lo que querés que genere..."
+          rows="1"
+          required
+        ></textarea>
+        <button type="submit" id="send-btn" class="composer__send">Enviar</button>
+      </form>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
